@@ -186,6 +186,7 @@ func (e *Encoder) Register(f any) {
 	}
 	funcMap[argType] = wrappedFn
 	e.funcMap = funcMap
+	e.typeKey = typeKey{} // Rebuild cached field converters on the next encode.
 
 	if isIface {
 		e.ifaceFuncs = append([]marshalFunc(nil), e.ifaceFuncs...)
@@ -215,6 +216,7 @@ func (enc *Encoder) SetHeader(header []string) {
 func (enc *Encoder) WithMarshalers(m *Marshalers) {
 	enc.funcMap = m.funcMap
 	enc.ifaceFuncs = m.ifaceFuncs
+	enc.typeKey = typeKey{} // Rebuild cached field converters on the next encode.
 }
 
 // Encode writes the CSV encoding of v to the output stream. The provided

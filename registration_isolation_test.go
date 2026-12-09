@@ -156,3 +156,66 @@ func TestDecoderRegisterKeepsSharedInterfaceFunctionsIndependent(t *testing.T) {
 		t.Fatalf("second: %#v", second)
 	}
 }
+
+func TestEncoderRefreshesFieldConverters(t *testing.T) {
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	enc := NewEncoder(w)
+	row := struct{ N int }{1}
+	if err := enc.EncodeHeader(row); err != nil {
+		t.Fatal(err)
+	}
+
+	enc.Register(func(n int) ([]byte, error) { return []byte(strconv.Itoa(n + 1)), nil })
+	if err := enc.Encode(row); err != nil {
+		t.Fatal(err)
+	}
+	enc.WithMarshalers(MarshalFunc(func(n int) ([]byte, error) {
+		return []byte(strconv.Itoa(n + 2)), nil
+	}))
+	if err := enc.Encode(row); err != nil {
+		t.Fatal(err)
+	}
+	enc.WithMarshalers(NewMarshalers())
+	if err := enc.Encode(row); err != nil {
+		t.Fatal(err)
+	}
+
+	w.Flush()
+	if err := w.Error(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := buf.String(), "N\n2\n3\n1\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestDecoderRefreshesFieldConverters(t *testing.T) {
+	dec, err := NewDecoder(csv.NewReader(strings.NewReader("N\n1\n2\n3\n4\n")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want string) {
+		t.Helper()
+		var row struct{ N string }
+		if err := dec.Decode(&row); err != nil {
+			t.Fatal(err)
+		}
+		if row.N != want {
+			t.Errorf("got %q, want %q", row.N, want)
+		}
+	}
+	check("1")
+	dec.Register(func(data []byte, dst *string) error {
+		*dst = "first:" + string(data)
+		return nil
+	})
+	check("first:2")
+	dec.WithUnmarshalers(UnmarshalFunc(func(data []byte, dst *string) error {
+		*dst = "second:" + string(data)
+		return nil
+	}))
+	check("second:3")
+	dec.WithUnmarshalers(NewUnmarshalers())
+	check("4")
+}

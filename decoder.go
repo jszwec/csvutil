@@ -328,6 +328,7 @@ func (d *Decoder) Register(f any) {
 	}
 	funcMap[argType] = fn
 	d.funcMap = funcMap
+	d.typeKey = typeKey{} // Rebuild cached field converters on the next decode.
 
 	if argType.Kind() == reflect.Interface {
 		d.ifaceFuncs = append([]ifaceDecodeFunc(nil), d.ifaceFuncs...)
@@ -345,6 +346,7 @@ func (d *Decoder) Register(f any) {
 func (d *Decoder) WithUnmarshalers(u *Unmarshalers) {
 	d.funcMap = u.funcMap
 	d.ifaceFuncs = u.ifaceFuncs
+	d.typeKey = typeKey{} // Rebuild cached field converters on the next decode.
 }
 
 func (d *Decoder) decodeSlice(slice reflect.Value) error {
