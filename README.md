@@ -167,6 +167,38 @@ bob,30,ny,10005`))
 	// [{alice la 25 map[zip:90005]} {bob ny 30 map[zip:10005]}]
 ```
 
+#### Require specific columns
+
+Set `Decoder.DisallowMissingColumns` before the first call to `Decode`
+if your input must contain the columns named by your struct. With the
+default setting, missing columns are skipped. A newly zeroed struct
+then keeps its zero values for those fields.
+
+```go
+type Stand struct {
+	Type     string `csv:"type_stands"`
+	Location string `csv:"location_stand"`
+}
+
+func firstStand(r io.Reader) (Stand, error) {
+	dec, err := csvutil.NewDecoder(csv.NewReader(r))
+	if err != nil {
+		return Stand{}, err
+	}
+	dec.DisallowMissingColumns = true
+
+	var stand Stand
+	err = dec.Decode(&stand)
+	return stand, err
+}
+```
+
+For example, the [original Dublin cycle-parking CSV](https://spreadsheettoapp.ai/examples/dublin-cycle-parking/source.csv)
+contains both named columns. In the [revised CSV](https://spreadsheettoapp.ai/examples/dublin-cycle-parking/source-2026-12-08.csv),
+these headers are `stand_type` and `location`. Decoding its first row
+with the original struct returns a `*csvutil.MissingColumnsError`
+listing both missing headers. Extra CSV columns are still allowed.
+
 ### But my CSV file has no header... <a name="examples_but_my_csv_has_no_header"></a>
 
 Some CSV files have no header, but if you know how it should look like, it is
