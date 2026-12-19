@@ -48,6 +48,9 @@ func Unmarshal(data []byte, v any) error {
 
 	dec, err := NewDecoder(newCSVReader(bytes.NewReader(data)))
 	if err == io.EOF {
+		if typ.Kind() == reflect.Slice && !val.Elem().IsNil() {
+			val.Elem().Set(reflect.MakeSlice(typ, 0, 0))
+		}
 		return nil
 	} else if err != nil {
 		return err

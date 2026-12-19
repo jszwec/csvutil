@@ -123,6 +123,23 @@ func TestUnmarshal(t *testing.T) {
 			in:   &[]TypeI{},
 			out:  &[]TypeI{},
 		},
+		{
+			desc: "no data with a populated slice",
+			src:  []byte(""),
+			in:   &[]TypeI{{"stale", 1}},
+			out:  &[]TypeI{},
+		},
+		{
+			desc: "blank lines with a populated slice",
+			src:  []byte("\n\r\n"),
+			in:   &[]*TypeI{{"stale", 1}},
+			out:  &[]*TypeI{},
+		},
+		{
+			desc: "no data with a nil slice",
+			in:   new([]TypeI),
+			out:  new([]TypeI),
+		},
 	}
 
 	for _, f := range fixture {
