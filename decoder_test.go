@@ -2752,6 +2752,34 @@ func TestDecoder_AlignRecordContinuesAfterErrors(t *testing.T) {
 	}
 }
 
+func BenchmarkDecodeSlice(b *testing.B) {
+	type row struct {
+		ID     int
+		Name   string
+		Amount float64
+	}
+	for _, n := range []int{1, 100, 10000} {
+		data := "ID,Name,Amount\n" + strings.Repeat("123,Alice,45.67\n", n)
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(len(data)))
+			for i := 0; i < b.N; i++ {
+				dec, err := NewDecoder(csv.NewReader(strings.NewReader(data)))
+				if err != nil {
+					b.Fatal(err)
+				}
+				var rows []row
+				if err := dec.Decode(&rows); err != nil {
+					b.Fatal(err)
+				}
+				if len(rows) != n {
+					b.Fatalf("decoded %d rows, want %d", len(rows), n)
+				}
+			}
+		})
+	}
+}
+
 func BenchmarkDecode(b *testing.B) {
 	type A struct {
 		A int     `csv:"a"`

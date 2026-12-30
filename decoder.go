@@ -369,7 +369,12 @@ func (d *Decoder) decodeSlice(slice reflect.Value) error {
 
 		// we want to ensure that we append this element to the slice even if it
 		// was partially decoded due to error. This is how JSON pkg does it.
-		slice.Set(reflect.Append(slice, v.Elem()))
+		if c < slice.Cap() {
+			slice.SetLen(c + 1)
+			slice.Index(c).Set(v.Elem())
+		} else {
+			slice.Set(reflect.Append(slice, v.Elem()))
+		}
 		if err != nil {
 			return err
 		}
