@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"reflect"
 	"strconv"
@@ -2338,6 +2339,51 @@ func TestEncoder(t *testing.T) {
 			t.Log(e)
 		})
 	})
+}
+
+func TestEncoderRepeatedAndMissingColumns(t *testing.T) {
+	type Row struct {
+		Name string
+		ID   int
+		Skip chan int
+	}
+	var buf bytes.Buffer
+	w := csv.NewWriter(&buf)
+	enc := NewEncoder(w)
+	enc.SetHeader([]string{"Name", "ID", "Other", "Name", "Other", "End"})
+	if err := enc.Encode([]Row{{ID: 1, Name: "A"}, {ID: 2, Name: "B"}}); err != nil {
+		t.Fatal(err)
+	}
+	w.Flush()
+	if err := w.Error(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := buf.String(), "ID,Name,Other,End\n1,A,,\n2,B,,\n"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func BenchmarkEncoderSetHeader(b *testing.B) {
+	for _, n := range []int{10, 100, 1000} {
+		b.Run(strconv.Itoa(n), func(b *testing.B) {
+			header := make([]string, n)
+			for i := range header {
+				header[i] = "Column" + strconv.Itoa(i)
+			}
+			header[n/2] = "ID"
+			row := struct{ ID int }{42}
+			w := csv.NewWriter(io.Discard)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				enc := NewEncoder(w)
+				enc.SetHeader(header)
+				if err := enc.Encode(row); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
 }
 
 func BenchmarkEncode(b *testing.B) {

@@ -2,7 +2,6 @@ package csvutil
 
 import (
 	"reflect"
-	"sort"
 )
 
 const defaultBufSize = 4096
@@ -21,49 +20,44 @@ type encCache struct {
 
 func newEncCache(k typeKey, funcMap map[reflect.Type]marshalFunc, funcs []marshalFunc, header []string) (_ *encCache, err error) {
 	fields := cachedFields(k)
-	encFields := make([]encField, 0, len(fields))
-
-	// if header is not empty, we are going to track columns in a set and we will
-	// track which columns are covered by type fields.
-	set := make(map[string]bool, len(header))
-	for _, s := range header {
-		set[s] = false
+	var encFields []encField
+	var positions map[string]int
+	if len(header) == 0 {
+		encFields = make([]encField, 0, len(fields))
+	} else {
+		// Keep only the last occurrence of each name, in header order.
+		positions = make(map[string]int, len(header))
+		for i, name := range header {
+			positions[name] = i
+		}
+		encFields = make([]encField, 0, len(positions))
+		for i, name := range header {
+			if positions[name] != i {
+				continue
+			}
+			positions[name] = len(encFields)
+			// Columns absent from the struct stay empty.
+			encFields = append(encFields, encField{field: field{name: name}, encodeFunc: nopEncode})
+		}
 	}
 
 	for _, f := range fields {
-		if _, ok := set[f.name]; len(header) > 0 && !ok {
+		i, ok := positions[f.name]
+		if positions != nil && !ok {
 			continue
 		}
-		set[f.name] = true
 
 		fn, err := encodeFn(f.baseType, true, funcMap, funcs)
 		if err != nil {
 			return nil, err
 		}
 
-		encFields = append(encFields, encField{
-			field:      f,
-			encodeFunc: fn,
-		})
-	}
-
-	if len(header) > 0 {
-		// look for columns that were defined in a header but are not present
-		// in the provided data type. In case we find any, we will set it to
-		// a no-op encoder that always produces an empty column.
-		for k, b := range set {
-			if b {
-				continue
-			}
-			encFields = append(encFields, encField{
-				field: field{
-					name: k,
-				},
-				encodeFunc: nopEncode,
-			})
+		ef := encField{field: f, encodeFunc: fn}
+		if positions != nil {
+			encFields[i] = ef
+		} else {
+			encFields = append(encFields, ef)
 		}
-
-		sortEncFields(header, encFields)
 	}
 
 	return &encCache{
@@ -72,20 +66,6 @@ func newEncCache(k typeKey, funcMap map[reflect.Type]marshalFunc, funcs []marsha
 		index:  make([]int, len(encFields)),
 		record: make([]string, len(encFields)),
 	}, nil
-}
-
-// sortEncFields sorts the provided fields according to the given header.
-// at this stage header expects to contain matching fields, so both slices
-// are expected to be of the same length.
-func sortEncFields(header []string, fields []encField) {
-	set := make(map[string]int, len(header))
-	for i, s := range header {
-		set[s] = i
-	}
-
-	sort.Slice(fields, func(i, j int) bool {
-		return set[fields[i].name] < set[fields[j].name]
-	})
 }
 
 // Encoder writes structs CSV representations to the output stream.
